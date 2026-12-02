@@ -19,6 +19,7 @@ package controllers.actions
 import models.requests.AuthenticatedDataRequest
 import org.scalatestplus.mockito.MockitoSugar.mock
 import play.api.mvc.Result
+import repositories.AuthenticatedUserAnswersRepository
 import services.core.CoreRegistrationValidationService
 
 import java.time.Clock
@@ -27,7 +28,8 @@ import scala.concurrent.{ExecutionContext, Future}
 class FakeCheckOtherCountryRegistrationFilterImpl() extends CheckOtherCountryRegistrationFilterImpl(
   registrationModificationMode = NotModifyingExistingRegistration,
   mock[CoreRegistrationValidationService],
-  mock[Clock]
+  mock[Clock],
+  mock[AuthenticatedUserAnswersRepository]
 )(ExecutionContext.Implicits.global) {
 
   override protected def filter[A](request: AuthenticatedDataRequest[A]): Future[Option[Result]] = {
@@ -38,7 +40,8 @@ class FakeCheckOtherCountryRegistrationFilterImpl() extends CheckOtherCountryReg
 
 class FakeCheckOtherCountryRegistrationFilter() extends CheckOtherCountryRegistrationFilter(
   mock[CoreRegistrationValidationService],
-  mock[Clock]
+  mock[Clock],
+  mock[AuthenticatedUserAnswersRepository]
 )(ExecutionContext.Implicits.global) {
   override def apply(registrationModificationMode: RegistrationModificationMode): CheckOtherCountryRegistrationFilterImpl =
     new FakeCheckOtherCountryRegistrationFilterImpl

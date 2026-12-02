@@ -16,26 +16,36 @@
 
 package controllers.filters
 
-import controllers.actions._
-import models.Country
+import controllers.actions.*
+import formats.Format.dateFormatter
+import models.{ActiveTraderResult, Country}
+import play.api.Logging
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
+import queries.ActiveTraderResultQuery
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import views.html.filters.AlreadyRegisteredOtherCountryView
 
+import java.time.LocalDate
 import javax.inject.Inject
 
 class AlreadyRegisteredOtherCountryController @Inject()(
                                                          override val messagesApi: MessagesApi,
                                                          cc: AuthenticatedControllerComponents,
                                                          view: AlreadyRegisteredOtherCountryView
-                                                       ) extends FrontendBaseController with I18nSupport {
+                                                       ) extends FrontendBaseController with I18nSupport with Logging {
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
-  def onPageLoad(countryCode: String): Action[AnyContent] = (cc.actionBuilder andThen cc.identify) {
+  def onPageLoad(countryCode: String): Action[AnyContent] = cc.authAndGetOptionalData() {
     implicit request =>
 
-      Ok(view(Country.getCountryName(countryCode)))
+      val activeTrader: Option[ActiveTraderResult] = request.userAnswers.flatMap(_.get(ActiveTraderResultQuery))
+
+      val formattedExclusionEffectiveDate: Option[String] = activeTrader.flatMap(_.exclusionEffectiveDate).map(LocalDate.parse(_).format(dateFormatter))
+      
+      val isReversal: Boolean = activeTrader.exists(_.isReversal)
+
+      Ok(view(Country.getCountryName(countryCode), formattedExclusionEffectiveDate, isReversal))
   }
 }

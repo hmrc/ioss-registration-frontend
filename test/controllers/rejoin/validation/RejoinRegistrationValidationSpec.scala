@@ -19,30 +19,35 @@ package controllers.rejoin.validation
 import base.SpecBase
 import controllers.euDetails.routes.{ExcludedVRNController, FixedEstablishmentVRNAlreadyRegisteredController}
 import controllers.previousRegistrations.routes.{SchemeQuarantinedController, SchemeStillActiveController}
-import models.CheckMode
+import models.{ActiveTraderResult, CheckMode, UserAnswers}
 import models.amend.RegistrationWrapper
 import models.requests.AuthenticatedDataRequest
 import org.mockito.ArgumentMatchers.any
-import org.mockito.Mockito.when
-import org.mockito.ArgumentMatchers
+import org.mockito.Mockito.{times, verify, when}
+import org.mockito.{ArgumentMatchers, Mockito}
+import org.scalatest.BeforeAndAfterEach
 import org.scalatest.prop.TableDrivenPropertyChecks
 import org.scalatestplus.mockito.MockitoSugar
 import pages.rejoin.RejoinRegistrationPage
 import pages.{EmptyWaypoints, Waypoint}
 import play.api.mvc.AnyContent
 import play.api.test.FakeRequest
+import queries.ActiveTraderResultQuery
+import repositories.AuthenticatedUserAnswersRepository
 import services.core.{EuRegistrationsValidationService, InvalidActiveTrader, InvalidQuarantinedTrader}
 import testutils.RegistrationData.{etmpDisplayEuRegistrationDetails, etmpEuPreviousRegistrationDetails}
 import uk.gov.hmrc.auth.core.Enrolments
 import uk.gov.hmrc.http.HeaderCarrier
 
+import java.time.LocalDate
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
-class RejoinRegistrationValidationSpec extends SpecBase with MockitoSugar with TableDrivenPropertyChecks {
+class RejoinRegistrationValidationSpec extends SpecBase with MockitoSugar with TableDrivenPropertyChecks with BeforeAndAfterEach {
 
   private val mockEuRegistrationsValidationService: EuRegistrationsValidationService = mock[EuRegistrationsValidationService]
-  private val rejoinRegistrationValidation = new RejoinRegistrationValidation(mockEuRegistrationsValidationService)
+  private val mockAuthenticatedUserAnswersRepository: AuthenticatedUserAnswersRepository = mock[AuthenticatedUserAnswersRepository]
+  private val rejoinRegistrationValidation = new RejoinRegistrationValidation(mockEuRegistrationsValidationService, mockAuthenticatedUserAnswersRepository)
   private val rejoinWaypoints = EmptyWaypoints.setNextWaypoint(Waypoint(RejoinRegistrationPage, CheckMode, ""))
 
   private implicit val hc: HeaderCarrier = HeaderCarrier()
@@ -58,6 +63,12 @@ class RejoinRegistrationValidationSpec extends SpecBase with MockitoSugar with T
     )
 
     registrationWrapper.copy(registration = registration.copy(schemeDetails = updatedSchemeDetails))
+  }
+
+  override def beforeEach(): Unit = {
+    super.beforeEach()
+    Mockito.reset(mockEuRegistrationsValidationService)
+    Mockito.reset(mockAuthenticatedUserAnswersRepository)
   }
 
   "validateEuRegistrations" - {
@@ -85,10 +96,19 @@ class RejoinRegistrationValidationSpec extends SpecBase with MockitoSugar with T
         val countryCode = arbitraryCountry.arbitrary.sample.value.code
         val memberState = "memberState"
 
+        val activeTraderResult = ActiveTraderResult(
+          isReversal = false,
+          exclusionEffectiveDate = Some(LocalDate.now(stubClockAtArbitraryDate).plusDays(1).toString)
+        )
+
+        val expectedAnswers = emptyUserAnswers.set(ActiveTraderResultQuery, activeTraderResult).success.value
+        
         when(mockEuRegistrationsValidationService.validateEuRegistrationDetails(
           ArgumentMatchers.eq(registrationWrapperWithRegistrations.registration.schemeDetails.euRegistrationDetails)
         )(any(), any(), any()))
-          .thenReturn(Future.successful(Left(InvalidActiveTrader(countryCode, memberState))))
+          .thenReturn(Future.successful(Left(InvalidActiveTrader(countryCode, memberState, activeTraderResult))))
+
+        when(mockAuthenticatedUserAnswersRepository.set(any[UserAnswers]())).thenReturn(Future.successful(true))
 
         val errorRedirectOrSuccess = rejoinRegistrationValidation.validateEuRegistrations(
           registrationWrapperWithRegistrations,
@@ -99,6 +119,8 @@ class RejoinRegistrationValidationSpec extends SpecBase with MockitoSugar with T
           rejoinWaypoints,
           countryCode
         ))
+
+        verify(mockAuthenticatedUserAnswersRepository, times(1)).set(ArgumentMatchers.eq(expectedAnswers))
       }
 
       "for a found QuarantinedTrader" in {
@@ -121,6 +143,13 @@ class RejoinRegistrationValidationSpec extends SpecBase with MockitoSugar with T
         val countryCode = arbitraryCountry.arbitrary.sample.value.code
         val memberState = "memberState"
 
+        val activeTraderResult = ActiveTraderResult(
+          isReversal = false,
+          exclusionEffectiveDate = Some(LocalDate.now(stubClockAtArbitraryDate).plusDays(1).toString)
+        )
+
+        val expectedAnswers = emptyUserAnswers.set(ActiveTraderResultQuery, activeTraderResult).success.value
+        
         when(mockEuRegistrationsValidationService.validateEuRegistrationDetails(
           ArgumentMatchers.eq(registrationWrapperWithRegistrations.registration.schemeDetails.euRegistrationDetails)
         )(any(), any(), any()))
@@ -129,14 +158,18 @@ class RejoinRegistrationValidationSpec extends SpecBase with MockitoSugar with T
         when(mockEuRegistrationsValidationService.validatePreviousEuRegistrationDetails(
           ArgumentMatchers.eq(registrationWrapperWithRegistrations.registration.schemeDetails.previousEURegistrationDetails)
         )(any(), any(), any()))
-          .thenReturn(Future.successful(Left(InvalidActiveTrader(countryCode, memberState))))
+          .thenReturn(Future.successful(Left(InvalidActiveTrader(countryCode, memberState, activeTraderResult))))
 
+        when(mockAuthenticatedUserAnswersRepository.set(any[UserAnswers]())).thenReturn(Future.successful(true))
+        
         val errorRedirectOrSuccess = rejoinRegistrationValidation.validateEuRegistrations(
           registrationWrapperWithRegistrations,
           rejoinWaypoints
         ).futureValue
 
         errorRedirectOrSuccess mustBe Left(SchemeStillActiveController.onPageLoad(EmptyWaypoints, countryCode))
+
+        verify(mockAuthenticatedUserAnswersRepository, times(1)).set(ArgumentMatchers.eq(expectedAnswers))
       }
 
       "for a found QuarantinedTrader" in {

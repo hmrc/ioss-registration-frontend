@@ -40,6 +40,7 @@ import services.core.CoreRegistrationValidationService
 import utils.FutureSyntax.FutureOps
 import views.html.previousRegistrations.PreviousIossNumberView
 
+import java.time.LocalDate
 import scala.concurrent.Future
 
 class PreviousIossNumberControllerSpec extends SpecBase with MockitoSugar with TableDrivenPropertyChecks {
@@ -271,6 +272,7 @@ class PreviousIossNumberControllerSpec extends SpecBase with MockitoSugar with T
 
         val mockSessionRepository = mock[AuthenticatedUserAnswersRepository]
         val mockCoreRegistrationValidationService = mock[CoreRegistrationValidationService]
+        val exclusionEffectiveDate: Option[String] = Some(LocalDate.now(stubClockAtArbitraryDate).minusDays(1).toString)
 
         val application =
           applicationBuilder(userAnswers = Some(baseAnswers))
@@ -285,7 +287,7 @@ class PreviousIossNumberControllerSpec extends SpecBase with MockitoSugar with T
 
             when(mockSessionRepository.set(any())) thenReturn Future.successful(true)
             when(mockCoreRegistrationValidationService.searchScheme(any(), any(), any(), any())(any(), any())) thenReturn
-              Future.successful(Some(genericMatch.copy(exclusionStatusCode = Some(4))))
+              Future.successful(Some(genericMatch.copy(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate)))
 
             val request =
               FakeRequest(POST, previousIossNumberSubmitRoute(nonAmendModeWaypoints))
@@ -341,9 +343,9 @@ class PreviousIossNumberControllerSpec extends SpecBase with MockitoSugar with T
           .set(PreviousEuCountryPage(index), country).success.value
           .set(PreviousSchemePage(index, index), PreviousScheme.IOSSWOI).success.value
           .set(PreviousIossSchemePage(index, index), false).success.value
-
+        val exclusionEffectiveDate: Option[String] = Some(LocalDate.now(stubClockAtArbitraryDate).minusDays(1).toString)
         val previousIossSchemeNumber: String = "IM0401234567"
-        val transferringMsidMatch = genericMatch.copy(exclusionStatusCode = Some(6), nonCompliantReturns = Some(1), nonCompliantPayments = Some(1))
+        val transferringMsidMatch = genericMatch.copy(exclusionStatusCode = Some(6), nonCompliantReturns = Some(1), nonCompliantPayments = Some(1), exclusionEffectiveDate = exclusionEffectiveDate)
 
         val mockSessionRepository = mock[AuthenticatedUserAnswersRepository]
         val mockCoreRegistrationValidationService = mock[CoreRegistrationValidationService]

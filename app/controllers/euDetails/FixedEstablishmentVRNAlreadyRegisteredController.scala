@@ -17,30 +17,46 @@
 package controllers.euDetails
 
 import controllers.GetCountry
-import controllers.actions._
-import models.Country
+import controllers.actions.*
+import formats.Format.dateFormatter
+import logging.Logging
+import models.{ActiveTraderResult, Country}
 import pages.Waypoints
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
+import queries.ActiveTraderResultQuery
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import utils.AmendWaypoints.AmendWaypointsOps
 import views.html.euDetails.FixedEstablishmentVRNAlreadyRegisteredView
 
+import java.time.LocalDate
 import javax.inject.Inject
 
 class FixedEstablishmentVRNAlreadyRegisteredController @Inject()(
                                                                   override val messagesApi: MessagesApi,
                                                                   cc: AuthenticatedControllerComponents,
                                                                   view: FixedEstablishmentVRNAlreadyRegisteredView
-                                                                ) extends FrontendBaseController with I18nSupport with GetCountry {
+                                                                ) extends FrontendBaseController with I18nSupport with GetCountry with Logging {
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
   def onPageLoad(waypoints: Waypoints, countryCode: String): Action[AnyContent] = {
     cc.authAndGetData(waypoints.registrationModificationMode) {
       implicit request =>
+
+        val activeTrader: ActiveTraderResult = request.userAnswers.get(ActiveTraderResultQuery) match {
+          case Some(answers) => answers
+          case _ =>
+            val message: String = "No active trader result retrieved"
+            val exception: Exception = new Exception(message)
+            logger.error(message)
+            throw exception
+        }
+
+        val formattedExclusionEffectiveDate: Option[String] = activeTrader.exclusionEffectiveDate.map(LocalDate.parse(_).format(dateFormatter))
+        
         Country.fromCountryCode(countryCode).map { country =>
-          Ok(view(country.name))
+          Ok(view(country.name, formattedExclusionEffectiveDate, activeTrader.isReversal))
         }.getOrElse(throw new RuntimeException(s"countryCode $countryCode not found"))
     }
   }
