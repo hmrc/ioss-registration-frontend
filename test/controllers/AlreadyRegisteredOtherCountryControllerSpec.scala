@@ -29,7 +29,7 @@ import play.api.test.Helpers.*
 import queries.ActiveTraderResultQuery
 import views.html.filters.AlreadyRegisteredOtherCountryView
 
-import java.time.{Clock, Instant, LocalDate, ZoneId}
+import java.time.LocalDate
 
 class AlreadyRegisteredOtherCountryControllerSpec extends SpecBase with MockitoSugar with BeforeAndAfterEach {
 

@@ -20,7 +20,7 @@ import base.SpecBase
 import forms.euDetails.EuVatNumberFormProvider
 import models.core.{Match, TraderId}
 import models.euDetails.RegistrationType
-import models.{ActiveTraderResult, CheckMode, Country, CountryWithValidationDetails, Index, UserAnswers}
+import models.{CheckMode, Country, CountryWithValidationDetails, Index, UserAnswers}
 import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito.{times, verify, when}
 import org.scalatest.prop.TableDrivenPropertyChecks
@@ -33,18 +33,16 @@ import play.api.data.Form
 import play.api.inject.bind
 import play.api.test.FakeRequest
 import play.api.test.Helpers.*
-import queries.ActiveTraderResultQuery
 import repositories.AuthenticatedUserAnswersRepository
 import services.core.CoreRegistrationValidationService
 import utils.FutureSyntax.FutureOps
 import views.html.euDetails.EuVatNumberView
 
-import java.time.{Clock, Instant, LocalDate, ZoneId}
+import java.time.LocalDate
 import scala.concurrent.Future
 
 class EuVatNumberControllerSpec extends SpecBase with MockitoSugar with TableDrivenPropertyChecks {
-
-  private val index: Index = Index(0)
+  
   private val emptyWaypoints: Waypoints = EmptyWaypoints
   private val countryIndex: Index = Index(0)
   private val euVatNumber: String = arbitraryEuVatNumber.sample.value
