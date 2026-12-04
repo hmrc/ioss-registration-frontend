@@ -19,18 +19,24 @@ package controllers.rejoin.validation
 import controllers.euDetails.routes.{ExcludedVRNController, FixedEstablishmentVRNAlreadyRegisteredController}
 import controllers.previousRegistrations.routes.{SchemeQuarantinedController, SchemeStillActiveController}
 import logging.Logging
+import models.ActiveTraderResult
 import models.amend.RegistrationWrapper
 import models.etmp.EtmpDisplaySchemeDetails
 import models.requests.AuthenticatedDataRequest
 import pages.{EmptyWaypoints, Waypoints}
 import play.api.mvc.Call
+import queries.ActiveTraderResultQuery
+import repositories.AuthenticatedUserAnswersRepository
 import services.core.{EuRegistrationsValidationService, InvalidActiveTrader, InvalidQuarantinedTrader, PreviousValidationInvalidResult}
 import uk.gov.hmrc.http.HeaderCarrier
 
 import javax.inject.Inject
 import scala.concurrent.{ExecutionContext, Future}
 
-class RejoinRegistrationValidation @Inject()(euRegistrationsValidationService: EuRegistrationsValidationService) extends Logging {
+class RejoinRegistrationValidation @Inject()(
+                                              euRegistrationsValidationService: EuRegistrationsValidationService,
+                                              sessionRepository: AuthenticatedUserAnswersRepository
+                                            ) extends Logging {
 
 
   def validateEuRegistrations(registrationWrapper: RegistrationWrapper, waypoints: Waypoints)(implicit hc: HeaderCarrier,
@@ -49,20 +55,25 @@ class RejoinRegistrationValidation @Inject()(euRegistrationsValidationService: E
 
 
 
-  private def remapInvalidEuRegistrationResultToRedirect(waypoints: Waypoints,
-                                                         schemeDetails: EtmpDisplaySchemeDetails,
-                                                         previousValidationInvalidResult: PreviousValidationInvalidResult): Future[Left[Call, Nothing]] = {
+  private def remapInvalidEuRegistrationResultToRedirect(
+                                                          waypoints: Waypoints,
+                                                          schemeDetails: EtmpDisplaySchemeDetails,
+                                                          previousValidationInvalidResult: PreviousValidationInvalidResult
+                                                        )(implicit request: AuthenticatedDataRequest[_], ec: ExecutionContext): Future[Left[Call, Nothing]] = {
     previousValidationInvalidResult match {
       case invalidActiveTraderResult: InvalidActiveTrader =>
         logger.info(
           s"EuRegistration ${schemeDetails.previousEURegistrationDetails} has been mapped to InvalidActiveTraderResult"
         )
-        Future.successful(
+        
+        saveActiveTraderResult(invalidActiveTraderResult.activeTraderResult).map { _ =>
           Left(
             FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(
               waypoints,
               invalidActiveTraderResult.countryCode
-            )))
+            ))
+        }
+        
       case InvalidQuarantinedTrader =>
         logger.info(
           s"EuRegistration ${schemeDetails.previousEURegistrationDetails} has been mapped to InvalidQuarantinedTraderResult"
@@ -79,12 +90,13 @@ class RejoinRegistrationValidation @Inject()(euRegistrationsValidationService: E
       .flatMap {
         case Left(previousValidationInvalidResult) =>
           previousValidationInvalidResult match {
-            case InvalidActiveTrader(countryCode, _) =>
+            case InvalidActiveTrader(countryCode, _, activeTraderResult) =>
               logger.info(
                 s"PreviousEuRegistration ${schemeDetails.previousEURegistrationDetails} has been mapped to InvalidActiveTraderResult"
               )
-              Future.successful(Left(SchemeStillActiveController.onPageLoad(EmptyWaypoints, countryCode)))
-
+              saveActiveTraderResult(activeTraderResult).map { _ =>
+                Left(SchemeStillActiveController.onPageLoad(EmptyWaypoints, countryCode))
+              }
             case InvalidQuarantinedTrader =>
               logger.info(
                 s"PreviousEuRegistration ${schemeDetails.previousEURegistrationDetails} has been mapped to InvalidQuarantinedTraderResult"
@@ -94,5 +106,20 @@ class RejoinRegistrationValidation @Inject()(euRegistrationsValidationService: E
 
         case Right(_) => Future.successful(Right(true))
       }
+  }
+
+  private def saveActiveTraderResult(
+                                      activeTraderResult: ActiveTraderResult
+                                    )(implicit request: AuthenticatedDataRequest[_], ec: ExecutionContext): Future[Unit] = {
+
+    for {
+      updatedAnswers <- Future.fromTry(
+        request.userAnswers.set(
+          ActiveTraderResultQuery,
+          activeTraderResult
+        )
+      )
+      _ <- sessionRepository.set(updatedAnswers)
+    } yield ()
   }
 }

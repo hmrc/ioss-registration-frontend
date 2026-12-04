@@ -17,6 +17,7 @@
 package services.core
 
 import base.SpecBase
+import models.ActiveTraderResult
 import models.PreviousScheme.{IOSSWI, IOSSWOI, OSSNU, OSSU}
 import models.core.{Match, TraderId}
 import models.etmp.SchemeType.{IOSSWithIntermediary, IOSSWithoutIntermediary, OSSNonUnion, OSSUnion}
@@ -35,6 +36,7 @@ import play.api.test.FakeRequest
 import uk.gov.hmrc.auth.core.Enrolments
 import uk.gov.hmrc.http.HeaderCarrier
 
+import java.time.LocalDate
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.Future
 
@@ -48,6 +50,7 @@ class EuRegistrationsValidationServiceSpec
 
   private val mockCoreRegistrationValidationService: CoreRegistrationValidationService = mock[CoreRegistrationValidationService]
   private val previousRegistrationValidationService = new EuRegistrationsValidationService(mockCoreRegistrationValidationService, stubClockAtArbitraryDate)
+  private val exclusionEffectiveDate: Option[String] = Some(LocalDate.now(stubClockAtArbitraryDate).minusDays(1).toString)
 
   implicit val hc: HeaderCarrier = HeaderCarrier()
   private val request = AuthenticatedDataRequest(FakeRequest("GET", "/"), testCredentials, vrn, Enrolments(Set.empty), None, emptyUserAnswers, None, 1, None)
@@ -69,13 +72,19 @@ class EuRegistrationsValidationServiceSpec
       )
 
       val foundMatch = createMatch()
+
+      val activeTraderResult = ActiveTraderResult(
+        isReversal = false,
+        exclusionEffectiveDate = None
+      )
+      
       when(mockCoreRegistrationValidationService.searchEuVrn(
         euVrn = ArgumentMatchers.eq(vrn),
         countryCode = ArgumentMatchers.eq(countryCode)
       )(any(), any()))
         .thenReturn(Future.successful(Some(foundMatch)))
 
-      previousRegistrationValidationService.validateEuRegistrationDetails(details).futureValue mustBe Left(InvalidActiveTrader(countryCode, foundMatch.memberState))
+      previousRegistrationValidationService.validateEuRegistrationDetails(details).futureValue mustBe Left(InvalidActiveTrader(countryCode, foundMatch.memberState, activeTraderResult))
     }
 
     def createEtmpDisplayEuRegistrationDetails(countryCode: String, maybeVrn: Option[String], maybeTaxIdentifierNumber: Option[String]) =
@@ -102,7 +111,7 @@ class EuRegistrationsValidationServiceSpec
         euVrn = ArgumentMatchers.eq(vrn),
         countryCode = ArgumentMatchers.eq(countryCode)
       )(any(), any()))
-        .thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4)))))
+        .thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate))))
 
       previousRegistrationValidationService.validateEuRegistrationDetails(details).futureValue mustBe
         Left(InvalidQuarantinedTrader)
@@ -115,6 +124,11 @@ class EuRegistrationsValidationServiceSpec
         createEtmpDisplayEuRegistrationDetails(countryCode, None, Some(euTaxReference)),
       )
 
+      val activeTraderResult = ActiveTraderResult(
+        isReversal = false,
+        exclusionEffectiveDate = None
+      )
+
       val foundMatch = createMatch()
       when(mockCoreRegistrationValidationService.searchEuTaxId(
         euTaxReference = ArgumentMatchers.eq(euTaxReference),
@@ -123,7 +137,7 @@ class EuRegistrationsValidationServiceSpec
         .thenReturn(Future.successful(Some(foundMatch)))
 
       previousRegistrationValidationService.validateEuRegistrationDetails(details).futureValue mustBe
-        Left(InvalidActiveTrader(countryCode, foundMatch.memberState))
+        Left(InvalidActiveTrader(countryCode, foundMatch.memberState, activeTraderResult))
     }
 
     "return InvalidQuarantinedTraderResult when a quarantined result is found on a Tax Identifier" in {
@@ -137,7 +151,7 @@ class EuRegistrationsValidationServiceSpec
         euTaxReference = ArgumentMatchers.eq(euTaxReference),
         countryCode = ArgumentMatchers.eq(countryCode))(any(), any())
       )
-        .thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4)))))
+        .thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate))))
 
       previousRegistrationValidationService.validateEuRegistrationDetails(details).futureValue mustBe
         Left(InvalidQuarantinedTrader)
@@ -162,13 +176,13 @@ class EuRegistrationsValidationServiceSpec
         euTaxReference = ArgumentMatchers.eq(euTaxReference1),
         countryCode = ArgumentMatchers.eq(countryCode1))(any(), any())
       )
-        .thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(6)))))
+        .thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(6), exclusionEffectiveDate = exclusionEffectiveDate))))
 
       when(mockCoreRegistrationValidationService.searchEuVrn(
         euVrn = ArgumentMatchers.eq(vrn1),
         countryCode = ArgumentMatchers.eq(countryCode2)
       )(any(), any()))
-        .thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4)))))
+        .thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate))))
 
       when(mockCoreRegistrationValidationService.searchEuVrn(
         euVrn = ArgumentMatchers.eq(vrn2),
@@ -192,7 +206,7 @@ class EuRegistrationsValidationServiceSpec
       val options = Table(
         "validation response",
         None,
-        Some(createMatch(exclusionStatusCode = Some(6)))
+        Some(createMatch(exclusionStatusCode = Some(6), exclusionEffectiveDate = exclusionEffectiveDate))
       )
 
       forAll(options) { result =>
@@ -217,7 +231,7 @@ class EuRegistrationsValidationServiceSpec
       val options = Table(
         "validation response",
         None,
-        Some(createMatch(exclusionStatusCode = Some(6)))
+        Some(createMatch(exclusionStatusCode = Some(6), exclusionEffectiveDate = exclusionEffectiveDate))
       )
 
       forAll(options) { result =>
@@ -239,13 +253,13 @@ class EuRegistrationsValidationServiceSpec
     }
   }
 
-  def createMatch(exclusionStatusCode: Option[Int] = None): Match = Match(
+  def createMatch(exclusionStatusCode: Option[Int] = None, exclusionEffectiveDate: Option[String] = None): Match = Match(
     traderId = TraderId("IM9001234566"),
     intermediary = None,
     memberState = "",
     exclusionStatusCode = exclusionStatusCode,
     exclusionDecisionDate = None,
-    exclusionEffectiveDate = None,
+    exclusionEffectiveDate = exclusionEffectiveDate,
     nonCompliantReturns = None,
     nonCompliantPayments = None
   )
@@ -337,7 +351,7 @@ class EuRegistrationsValidationServiceSpec
           ArgumentMatchers.eq(maybeIntermediaryNumber),
           ArgumentMatchers.eq(countryCode)
         )(any(), any()))
-          .thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4)))))
+          .thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate))))
 
         previousRegistrationValidationService.validatePreviousEuRegistrationDetails(
           List(createEtmpPreviousEuRegistrationDetails(countryCode, registrationNumber, ossSchemaType, maybeIntermediaryNumber))
@@ -352,7 +366,7 @@ class EuRegistrationsValidationServiceSpec
 
       when(
         mockCoreRegistrationValidationService.searchScheme(registrationNumber, IOSSWI, maybeIntermediaryNumber, countryCode)
-      ).thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4)))))
+      ).thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate))))
 
       previousRegistrationValidationService.validatePreviousEuRegistrationDetails(
         List(createEtmpPreviousEuRegistrationDetails(countryCode, registrationNumber, IOSSWithIntermediary, maybeIntermediaryNumber))
@@ -364,6 +378,11 @@ class EuRegistrationsValidationServiceSpec
       val maybeIntermediaryNumber = Some("inumber1")
       val countryCode = "IE"
 
+      val activeTraderResult = ActiveTraderResult(
+        isReversal = false,
+        exclusionEffectiveDate = None
+      )
+
       val foundMatch = createMatch()
       when(
         mockCoreRegistrationValidationService.searchScheme(registrationNumber, IOSSWI, maybeIntermediaryNumber, countryCode)
@@ -371,7 +390,7 @@ class EuRegistrationsValidationServiceSpec
 
       previousRegistrationValidationService.validatePreviousEuRegistrationDetails(
         List(createEtmpPreviousEuRegistrationDetails(countryCode, registrationNumber, IOSSWithIntermediary, maybeIntermediaryNumber))
-      ).futureValue mustBe Left(InvalidActiveTrader(countryCode, foundMatch.memberState))
+      ).futureValue mustBe Left(InvalidActiveTrader(countryCode, foundMatch.memberState, activeTraderResult))
     }
 
     "fail on first error" in {
@@ -394,11 +413,11 @@ class EuRegistrationsValidationServiceSpec
 
       when(
         mockCoreRegistrationValidationService.searchScheme("reg2", OSSU, Some(intermediaryNumber2), countryCode2)
-      ).thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4)))))
+      ).thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate))))
 
       when(
         mockCoreRegistrationValidationService.searchScheme("reg3", IOSSWI, Some(intermediaryNumber3), countryCode1)
-      ).thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(6)))))
+      ).thenReturn(Future.successful(Some(createMatch(exclusionStatusCode = Some(6), exclusionEffectiveDate = exclusionEffectiveDate))))
 
 
       previousRegistrationValidationService.validatePreviousEuRegistrationDetails(details).futureValue mustBe Left(InvalidQuarantinedTrader)

@@ -59,9 +59,12 @@ case class Match(
     }
   }
 
-  def isActiveTrader: Boolean = {
+  def isActiveTrader(clock: Clock): Boolean = {
+    val today: LocalDate = LocalDate.now(clock)
+
     traderId.isAnIOSSNetp &&
-      exclusionStatusCode.isEmpty || exclusionStatusCode.contains(-1)
+      (exclusionStatusCode.isEmpty || exclusionStatusCode.contains(-1) ||
+        today.isBefore(LocalDate.parse(getEffectiveDate)))
   }
 
   def isQuarantinedTrader(clock: Clock): Boolean = {

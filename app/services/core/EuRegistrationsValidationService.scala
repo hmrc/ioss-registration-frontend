@@ -16,7 +16,7 @@
 
 package services.core
 
-import models.PreviousScheme
+import models.{ActiveTraderResult, PreviousScheme}
 import models.core.Match
 import models.etmp.SchemeType.{OSSNonUnion, OSSUnion}
 import models.etmp.{EtmpDisplayEuRegistrationDetails, EtmpPreviousEuRegistrationDetails}
@@ -29,7 +29,7 @@ import scala.concurrent.{ExecutionContext, Future}
 
 sealed trait PreviousValidationInvalidResult
 
-case class InvalidActiveTrader(countryCode: String, memberState: String) extends PreviousValidationInvalidResult
+case class InvalidActiveTrader(countryCode: String, memberState: String, activeTraderResult: ActiveTraderResult) extends PreviousValidationInvalidResult
 
 case object InvalidQuarantinedTrader extends PreviousValidationInvalidResult
 
@@ -61,8 +61,14 @@ class EuRegistrationsValidationService @Inject()(
   }
 
   private def remapMatchToError(countryCode: String, foundMatch: Match, isOss: Boolean = false): Option[PreviousValidationInvalidResult] = {
-    if (foundMatch.isActiveTrader && !isOss) {
-      Some(InvalidActiveTrader(countryCode = countryCode, memberState = foundMatch.memberState))
+    if (foundMatch.isActiveTrader(clock) && !isOss) {
+      
+      val activeTraderResult = ActiveTraderResult(
+        isReversal = foundMatch.exclusionStatusCode.contains(-1),
+        exclusionEffectiveDate = foundMatch.exclusionEffectiveDate
+      )
+      
+      Some(InvalidActiveTrader(countryCode = countryCode, memberState = foundMatch.memberState, activeTraderResult = activeTraderResult))
     }
     else if (foundMatch.isQuarantinedTrader(clock)) {
       Some(InvalidQuarantinedTrader)

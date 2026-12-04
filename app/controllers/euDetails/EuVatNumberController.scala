@@ -16,7 +16,7 @@
 
 package controllers.euDetails
 
-import controllers.GetCountry
+import controllers.{GetCountry, SetActiveTraderResult}
 import controllers.actions.{AmendingActiveRegistration, AuthenticatedControllerComponents}
 import forms.euDetails.EuVatNumberFormProvider
 import models.{CountryWithValidationDetails, Index}
@@ -42,7 +42,7 @@ class EuVatNumberController @Inject()(
                                        view: EuVatNumberView,
                                        coreRegistrationValidationService: CoreRegistrationValidationService,
                                        clock: Clock
-                                     )(implicit ec: ExecutionContext) extends FrontendBaseController with I18nSupport with GetCountry {
+                                     )(implicit ec: ExecutionContext) extends FrontendBaseController with I18nSupport with GetCountry with SetActiveTraderResult {
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
@@ -89,14 +89,11 @@ class EuVatNumberController @Inject()(
             euVrn =>
               coreRegistrationValidationService.searchEuVrn(euVrn, country.code).flatMap {
 
-                case Some(activeMatch) if activeMatch.isActiveTrader && isNotAmendingActiveRegistration =>
-                  Future.successful(
-                    Redirect(
-                      controllers.euDetails.routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(
-                        waypoints = waypoints,
-                        countryCode = country.code
-                      )
-                    )
+                case Some(activeMatch) if activeMatch.isActiveTrader(clock) && isNotAmendingActiveRegistration =>
+                  setActiveTraderResultAndRedirect(
+                    activeMatch = activeMatch,
+                    sessionRepository = cc.sessionRepository,
+                    redirect = controllers.euDetails.routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(waypoints = waypoints, countryCode = country.code)
                   )
 
                 case Some(activeMatch) if activeMatch.isQuarantinedTrader(clock) && isNotAmendingActiveRegistration =>

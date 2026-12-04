@@ -17,12 +17,16 @@
 package controllers.euDetails
 
 import base.SpecBase
-import models.{Country, Index}
+import formats.Format.dateFormatter
+import models.{ActiveTraderResult, Country, Index}
 import pages.EmptyWaypoints
 import pages.euDetails.EuCountryPage
 import play.api.test.FakeRequest
-import play.api.test.Helpers._
+import play.api.test.Helpers.*
+import queries.ActiveTraderResultQuery
 import views.html.euDetails.FixedEstablishmentVRNAlreadyRegisteredView
+
+import java.time.LocalDate
 
 class FixedEstablishmentVRNAlreadyRegisteredControllerSpec extends SpecBase {
 
@@ -34,9 +38,17 @@ class FixedEstablishmentVRNAlreadyRegisteredControllerSpec extends SpecBase {
 
       "must return OK and the correct view for a GET" in {
 
+        val activeTraderResult = ActiveTraderResult(
+          isReversal = false,
+          exclusionEffectiveDate = None
+        )
+
         val country: Country = arbitraryCountry.arbitrary.sample.value
 
-        val userAnswers = basicUserAnswersWithVatInfo.set(EuCountryPage(countryIndex), country).success.value
+        val userAnswers = basicUserAnswersWithVatInfo
+          .set(EuCountryPage(countryIndex), country).success.value
+          .set(ActiveTraderResultQuery, activeTraderResult).success.value
+
         val application = applicationBuilder(userAnswers = Some(userAnswers)).build()
 
         running(application) {
@@ -47,10 +59,40 @@ class FixedEstablishmentVRNAlreadyRegisteredControllerSpec extends SpecBase {
           val view = application.injector.instanceOf[FixedEstablishmentVRNAlreadyRegisteredView]
 
           status(result) mustEqual OK
-          contentAsString(result) mustEqual view(country.name)(request, messages(application)).toString
+          contentAsString(result) mustEqual view(country.name, None, isReversal = false)(request, messages(application)).toString
         }
       }
 
+      "must return OK and the correct view for a GET when exclusion effective date exists" in {
+
+        val exclusionEffectiveDate: Option[String] = Some(LocalDate.now(stubClockAtArbitraryDate).minusDays(1).toString)
+
+        val activeTraderResult = ActiveTraderResult(
+          isReversal = false,
+          exclusionEffectiveDate = exclusionEffectiveDate
+        )
+
+        val formattedExclusionEffectiveDate: Option[String] = exclusionEffectiveDate.map(LocalDate.parse(_).format(dateFormatter))
+
+        val country: Country = arbitraryCountry.arbitrary.sample.value
+
+        val userAnswers = basicUserAnswersWithVatInfo
+          .set(EuCountryPage(countryIndex), country).success.value
+          .set(ActiveTraderResultQuery, activeTraderResult).success.value
+
+        val application = applicationBuilder(userAnswers = Some(userAnswers)).build()
+
+        running(application) {
+          val request = FakeRequest(GET, routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(EmptyWaypoints, country.code).url)
+
+          val result = route(application, request).value
+
+          val view = application.injector.instanceOf[FixedEstablishmentVRNAlreadyRegisteredView]
+
+          status(result) mustEqual OK
+          contentAsString(result) mustEqual view(country.name, formattedExclusionEffectiveDate, isReversal = false)(request, messages(application)).toString
+        }
+      }
     }
 
   }

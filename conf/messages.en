@@ -823,3 +823,7 @@ deleteAllFixedEstablishmentsAsPartOfVatGroup.contact = If you have any questions
 savedProgressRemoveFixedEstablishments.title = Removing your fixed establishment details
 savedProgressRemoveFixedEstablishments.heading = Removing your fixed establishment details
 savedProgressRemoveFixedEstablishments.p1 = Your business is now registered as a UK VAT group, so we no longer need your fixed establishment details. We will remove them from your registration.
+
+activeTrader.withExclusionDate.title = You cannot register this business until {0}
+activeTrader.withExclusionDate.heading = You cannot register this business until {0}
+activeTrader.withExclusionDate.p1 = This business is still registered on another One Stop Shop service.

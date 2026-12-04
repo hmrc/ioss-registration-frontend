@@ -17,11 +17,15 @@
 package controllers.previousRegistrations
 
 import base.SpecBase
-import models.Country
+import formats.Format.dateFormatter
+import models.{ActiveTraderResult, Country}
 import pages.{EmptyWaypoints, Waypoints}
 import play.api.test.FakeRequest
-import play.api.test.Helpers._
+import play.api.test.Helpers.*
+import queries.ActiveTraderResultQuery
 import views.html.previousRegistrations.SchemeStillActiveView
+
+import java.time.LocalDate
 
 class SchemeStillActiveControllerSpec extends SpecBase {
 
@@ -33,9 +37,16 @@ class SchemeStillActiveControllerSpec extends SpecBase {
 
       "must return OK and the correct view for a GET" in {
 
+        val activeTraderResult = ActiveTraderResult(
+          isReversal = false,
+          exclusionEffectiveDate = None
+        )
+
+        val answers = emptyUserAnswers.set(ActiveTraderResultQuery, activeTraderResult).success.value
+
         val country = Country.getCountryName("EE")
 
-        val application = applicationBuilder(userAnswers = Some(emptyUserAnswers)).build()
+        val application = applicationBuilder(userAnswers = Some(answers)).build()
 
         running(application) {
           val request = FakeRequest(GET, controllers.previousRegistrations.routes.SchemeStillActiveController.onPageLoad(waypoints, "EE").url)
@@ -45,10 +56,38 @@ class SchemeStillActiveControllerSpec extends SpecBase {
           val view = application.injector.instanceOf[SchemeStillActiveView]
 
           status(result) mustEqual OK
-          contentAsString(result) mustEqual view(country)(request, messages(application)).toString
+          contentAsString(result) mustEqual view(country, None, isReversal = false)(request, messages(application)).toString
         }
       }
 
+      "must return OK and the correct view for a GET when exclusion effective date exists" in {
+
+        val exclusionEffectiveDate: Option[String] = Some(LocalDate.now(stubClockAtArbitraryDate).minusDays(1).toString)
+
+        val activeTraderResult = ActiveTraderResult(
+          isReversal = false,
+          exclusionEffectiveDate = exclusionEffectiveDate
+        )
+
+        val formattedExclusionEffectiveDate: Option[String] = exclusionEffectiveDate.map(LocalDate.parse(_).format(dateFormatter))
+
+        val answers = emptyUserAnswers.set(ActiveTraderResultQuery, activeTraderResult).success.value
+
+        val country = Country.getCountryName("EE")
+
+        val application = applicationBuilder(userAnswers = Some(answers)).build()
+
+        running(application) {
+          val request = FakeRequest(GET, controllers.previousRegistrations.routes.SchemeStillActiveController.onPageLoad(waypoints, "EE").url)
+
+          val result = route(application, request).value
+
+          val view = application.injector.instanceOf[SchemeStillActiveView]
+
+          status(result) mustEqual OK
+          contentAsString(result) mustEqual view(country, formattedExclusionEffectiveDate, isReversal = false)(request, messages(application)).toString
+        }
+      }
     }
 
   }
