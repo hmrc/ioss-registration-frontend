@@ -41,7 +41,7 @@ trait SetActiveTraderResult {
 
     for {
       updatedAnswers <- Future.fromTry(request.userAnswers.set(ActiveTraderResultQuery, activeTrader))
-      - <- sessionRepository.set(updatedAnswers)
+      _ <- sessionRepository.set(updatedAnswers)
     } yield {
       Redirect(redirect)
     }
