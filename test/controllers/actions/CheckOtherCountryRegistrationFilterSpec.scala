@@ -17,9 +17,10 @@
 package controllers.actions
 
 import base.SpecBase
+import models.UserAnswers
 import models.core.{Match, TraderId}
 import models.requests.AuthenticatedDataRequest
-import org.mockito.ArgumentMatchers.{any, eq => eqTo}
+import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito.{reset, times, verify, when}
 import org.scalatest.BeforeAndAfterEach
 import org.scalatest.concurrent.PatienceConfiguration.Timeout
@@ -30,6 +31,7 @@ import play.api.mvc.Result
 import play.api.mvc.Results.Redirect
 import play.api.test.FakeRequest
 import play.api.test.Helpers.running
+import repositories.AuthenticatedUserAnswersRepository
 import services.core.CoreRegistrationValidationService
 import uk.gov.hmrc.auth.core.Enrolments
 import uk.gov.hmrc.domain.Vrn
@@ -51,12 +53,15 @@ class CheckOtherCountryRegistrationFilterSpec extends SpecBase with MockitoSugar
     None
   )
 
+  val mockSessionRepository: AuthenticatedUserAnswersRepository = mock[AuthenticatedUserAnswersRepository]
+
   override def beforeEach(): Unit = {
     reset(mockCoreRegistrationValidationService)
+    reset(mockSessionRepository)
   }
 
   class Harness(registrationModificationMode: RegistrationModificationMode, service: CoreRegistrationValidationService) extends
-    CheckOtherCountryRegistrationFilterImpl(registrationModificationMode, service, stubClockAtArbitraryDate) {
+    CheckOtherCountryRegistrationFilterImpl(registrationModificationMode, service, stubClockAtArbitraryDate, mockSessionRepository) {
     def callFilter(request: AuthenticatedDataRequest[_]): Future[Option[Result]] = filter(request)
   }
 
@@ -86,6 +91,8 @@ class CheckOtherCountryRegistrationFilterSpec extends SpecBase with MockitoSugar
 
                 when(mockCoreRegistrationValidationService.searchUkVrn(eqTo(vrn))(any(), any())) thenReturn
                   Future.successful(Option(genericMatch.copy(exclusionStatusCode = None)))
+
+                when(mockSessionRepository.set(any[UserAnswers]())) thenReturn Future.successful(true)
 
                 val request = AuthenticatedDataRequest(FakeRequest(), testCredentials, vrn, Enrolments(Set.empty), None, emptyUserAnswers, None, 1, None)
 
@@ -120,7 +127,7 @@ class CheckOtherCountryRegistrationFilterSpec extends SpecBase with MockitoSugar
 
                 val expectedMatch = genericMatch.copy(
                   exclusionStatusCode = Some(4),
-                  exclusionEffectiveDate = Some(LocalDate.now.minusMonths(6).toString)
+                  exclusionEffectiveDate = Some(LocalDate.now(stubClockAtArbitraryDate).minusMonths(6).toString)
                 )
                 when(mockCoreRegistrationValidationService.searchUkVrn(eqTo(vrn))(any(), any())) thenReturn Future.successful(Option(expectedMatch))
 
@@ -200,7 +207,7 @@ class CheckOtherCountryRegistrationFilterSpec extends SpecBase with MockitoSugar
 
                 val expectedMatch = genericMatch.copy(
                   exclusionStatusCode = Some(4),
-                  exclusionEffectiveDate = Some(LocalDate.now.minusMonths(6).toString)
+                  exclusionEffectiveDate = Some(LocalDate.now(stubClockAtArbitraryDate).minusMonths(6).toString)
                 )
                 when(mockCoreRegistrationValidationService.searchUkVrn(eqTo(vrn))(any(), any())) thenReturn Future.successful(Option(expectedMatch))
 
@@ -280,7 +287,7 @@ class CheckOtherCountryRegistrationFilterSpec extends SpecBase with MockitoSugar
 
                 val expectedMatch = genericMatch.copy(
                   exclusionStatusCode = Some(4),
-                  exclusionEffectiveDate = Some(LocalDate.now.minusMonths(6).toString)
+                  exclusionEffectiveDate = Some(LocalDate.now(stubClockAtArbitraryDate).minusMonths(6).toString)
                 )
                 when(mockCoreRegistrationValidationService.searchUkVrn(eqTo(vrn))(any(), any())) thenReturn Future.successful(Option(expectedMatch))
 

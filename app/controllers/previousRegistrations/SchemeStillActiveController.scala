@@ -16,15 +16,18 @@
 
 package controllers.previousRegistrations
 
-import controllers.actions._
+import controllers.actions.*
+import formats.Format.dateFormatter
 import logging.Logging
-import models.Country
+import models.{ActiveTraderResult, Country}
 import pages.Waypoints
 import play.api.i18n.{I18nSupport, MessagesApi}
 import play.api.mvc.{Action, AnyContent, MessagesControllerComponents}
+import queries.ActiveTraderResultQuery
 import uk.gov.hmrc.play.bootstrap.frontend.controller.FrontendBaseController
 import views.html.previousRegistrations.SchemeStillActiveView
 
+import java.time.LocalDate
 import javax.inject.Inject
 
 class SchemeStillActiveController @Inject()(
@@ -38,10 +41,21 @@ class SchemeStillActiveController @Inject()(
   def onPageLoad(
                   waypoints: Waypoints,
                   countryCode: String
-                ): Action[AnyContent] = (cc.actionBuilder andThen cc.identify) {
+                ): Action[AnyContent] = cc.authAndGetOptionalData() {
     implicit request =>
 
-      Ok(view(Country.getCountryName(countryCode)))
+      val activeTrader: ActiveTraderResult = request.userAnswers.flatMap(_.get(ActiveTraderResultQuery)) match {
+        case Some(answers) => answers
+        case _ =>
+          val message: String = "No active trader result retrieved"
+          val exception: Exception = new Exception(message)
+          logger.error(message)
+          throw exception
+      }
+
+      val formattedExclusionEffectiveDate: Option[String] = activeTrader.exclusionEffectiveDate.map(LocalDate.parse(_).format(dateFormatter))
+
+      Ok(view(Country.getCountryName(countryCode), formattedExclusionEffectiveDate, activeTrader.isReversal))
   }
 
 }

@@ -16,7 +16,7 @@
 
 package services.core
 
-import controllers.routes
+import controllers.{SetActiveTraderResult, routes}
 import jakarta.inject.Inject
 import logging.Logging
 import models.PreviousScheme
@@ -42,7 +42,7 @@ import scala.concurrent.{ExecutionContext, Future}
 class CoreSavedAnswersRevalidationService @Inject()(
                                                      coreRegistrationValidationService: CoreRegistrationValidationService,
                                                      clock: Clock
-                                                   )(implicit ec: ExecutionContext) extends Logging {
+                                                   )(implicit ec: ExecutionContext) extends Logging with SetActiveTraderResult {
 
   def checkAndValidateSavedUserAnswers(waypoints: Waypoints)(implicit hc: HeaderCarrier, request: AuthenticatedDataRequest[_]): Future[Option[Result]] = {
     revalidateUKVrn(waypoints, request.vrn).flatMap {
@@ -199,7 +199,7 @@ class CoreSavedAnswersRevalidationService @Inject()(
           routes.QuarantinedVatCannotBeUsedForSaveAndComeBackController.onPageLoad(waypoints, activeMatch.memberState, activeMatch.getEffectiveDate)
         ))
 
-      case Some(activeMatch) if isIOSS(previousScheme) && activeMatch.isActiveTrader =>
+      case Some(activeMatch) if isIOSS(previousScheme) && activeMatch.isActiveTrader(clock) =>
         Some(Redirect(
           controllers.routes.AlreadyRegisteredVatCannotBeUsedForSaveAndComeBackController.onPageLoad(waypoints, activeMatch.memberState)
         ))
@@ -238,7 +238,7 @@ class CoreSavedAnswersRevalidationService @Inject()(
 
   private def activeMatchRedirectUrl(waypoints: Waypoints, maybeMatch: Option[Match]): Future[Option[Result]] = {
     maybeMatch match {
-      case Some(activeMatch) if activeMatch.isActiveTrader =>
+      case Some(activeMatch) if activeMatch.isActiveTrader(clock) =>
         Some(Redirect(controllers.routes.AlreadyRegisteredVatCannotBeUsedForSaveAndComeBackController.onPageLoad(waypoints, activeMatch.memberState))).toFuture
 
       case Some(activeMatch) if activeMatch.isQuarantinedTrader(clock) =>

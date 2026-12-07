@@ -20,15 +20,36 @@
 )
 
 @(
-    memberState: String
+    memberState: String,
+    exclusionEffectiveDate: Option[String],
+    isReversal: Boolean
 )(implicit request: Request[_], messages: Messages)
 
-@layout(pageTitle = titleNoForm(messages("alreadyRegisteredOtherCountry.title", memberState)), showBackLink = false) {
+@titleText = @{
+    exclusionEffectiveDate match {
+        case Some(date) if !isReversal => messages("activeTrader.withExclusionDate.title", date)
+        case _ => messages("alreadyRegisteredOtherCountry.title", memberState)
+    }
+}
 
-    <h1 class="govuk-heading-l">@messages("alreadyRegisteredOtherCountry.heading", memberState)</h1>
+@layout(pageTitle = titleNoForm(titleText), showBackLink = false) {
 
-    <p class="govuk-body">@messages("alreadyRegisteredOtherCountry.paragraph")</p>
+    @exclusionEffectiveDate match {
 
-    <p class="govuk-body">@Html(messages("alreadyRegisteredOtherCountry.contact"))</p>
+        case Some(date) if !isReversal => {
 
+            <h1 class="govuk-heading-l">@messages("activeTrader.withExclusionDate.heading", date)</h1>
+
+            <p class="govuk-body">@messages("activeTrader.withExclusionDate.p1")</p>
+        }
+
+        case _ => {
+
+            <h1 class="govuk-heading-l">@messages("alreadyRegisteredOtherCountry.heading", memberState)</h1>
+
+            <p class="govuk-body">@messages("alreadyRegisteredOtherCountry.paragraph")</p>
+
+            <p class="govuk-body">@Html(messages("alreadyRegisteredOtherCountry.contact"))</p>
+        }
+    }
 }

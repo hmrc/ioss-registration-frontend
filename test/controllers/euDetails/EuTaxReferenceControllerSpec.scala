@@ -21,21 +21,22 @@ import forms.euDetails.EuTaxReferenceFormProvider
 import models.core.{Match, TraderId}
 import models.euDetails.RegistrationType
 import models.{CheckMode, Country, Index, UserAnswers}
-import org.mockito.ArgumentMatchers.{any, eq => eqTo}
+import org.mockito.ArgumentMatchers.{any, eq as eqTo}
 import org.mockito.Mockito.{times, verify, when}
 import org.scalatestplus.mockito.MockitoSugar
 import pages.amend.ChangeRegistrationPage
-import pages.euDetails._
+import pages.euDetails.*
 import pages.{EmptyWaypoints, JourneyRecoveryPage, Waypoint, Waypoints}
 import play.api.data.Form
 import play.api.inject.bind
 import play.api.test.FakeRequest
-import play.api.test.Helpers._
+import play.api.test.Helpers.*
 import repositories.AuthenticatedUserAnswersRepository
 import services.core.CoreRegistrationValidationService
 import utils.FutureSyntax.FutureOps
 import views.html.euDetails.EuTaxReferenceView
 
+import java.time.LocalDate
 import scala.concurrent.Future
 
 class EuTaxReferenceControllerSpec extends SpecBase with MockitoSugar {
@@ -44,6 +45,7 @@ class EuTaxReferenceControllerSpec extends SpecBase with MockitoSugar {
   private val countryIndex: Index = Index(0)
   private val country: Country = arbitraryCountry.arbitrary.sample.value
   private val euTaxReference = arbitraryEuTaxReference.sample.value
+  private val exclusionEffectiveDate: Option[String] = Some(LocalDate.now(stubClockAtArbitraryDate).minusDays(1).toString)
 
   val formProvider = new EuTaxReferenceFormProvider()
   val form: Form[String] = formProvider(country)
@@ -177,7 +179,7 @@ class EuTaxReferenceControllerSpec extends SpecBase with MockitoSugar {
 
       running(application) {
 
-        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4))
+        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate)
 
         when(mockCoreRegistrationValidationService.searchEuTaxId(eqTo(taxReferenceNumber), eqTo(country.code))(any(), any())) thenReturn
           Future.successful(Option(expectedResponse))
@@ -203,7 +205,7 @@ class EuTaxReferenceControllerSpec extends SpecBase with MockitoSugar {
 
       running(application) {
 
-        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4))
+        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate)
 
         when(mockCoreRegistrationValidationService.searchEuTaxId(eqTo(taxReferenceNumber), eqTo(country.code))(any(), any())) thenReturn
           Future.successful(Option(expectedResponse))
@@ -229,7 +231,7 @@ class EuTaxReferenceControllerSpec extends SpecBase with MockitoSugar {
 
       running(application) {
 
-        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4))
+        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate)
 
         when(mockCoreRegistrationValidationService.searchEuTaxId(eqTo(taxReferenceNumber), eqTo(country.code))(any(), any())) thenReturn
           Future.successful(Option(expectedResponse))
@@ -255,7 +257,7 @@ class EuTaxReferenceControllerSpec extends SpecBase with MockitoSugar {
 
       running(application) {
 
-        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(6))
+        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(6), exclusionEffectiveDate = exclusionEffectiveDate)
 
         when(mockCoreRegistrationValidationService.searchEuTaxId(eqTo(taxReferenceNumber), eqTo(country.code))(any(), any())) thenReturn
           Future.successful(Option(expectedResponse))
@@ -283,7 +285,7 @@ class EuTaxReferenceControllerSpec extends SpecBase with MockitoSugar {
 
       running(application) {
 
-        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(6))
+        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(6), exclusionEffectiveDate = exclusionEffectiveDate)
 
         when(mockCoreRegistrationValidationService.searchEuTaxId(eqTo(taxReferenceNumber), eqTo(country.code))(any(), any())) thenReturn
           Future.successful(Option(expectedResponse))
@@ -390,7 +392,7 @@ class EuTaxReferenceControllerSpec extends SpecBase with MockitoSugar {
 
       running(application) {
 
-        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4))
+        val expectedResponse = genericMatch.copy(exclusionStatusCode = Some(4), exclusionEffectiveDate = exclusionEffectiveDate)
 
         when(mockCoreRegistrationValidationService.searchEuTaxId(eqTo(taxReferenceNumber), eqTo(country.code))(any(), any())) thenReturn
           Future.successful(Option(expectedResponse))

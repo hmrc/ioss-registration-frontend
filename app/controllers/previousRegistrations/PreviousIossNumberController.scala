@@ -16,7 +16,7 @@
 
 package controllers.previousRegistrations
 
-import controllers.GetCountry
+import controllers.{GetCountry, SetActiveTraderResult}
 import controllers.actions.{AmendingActiveRegistration, AuthenticatedControllerComponents}
 import controllers.previousRegistrations.GetPreviousScheme.getPreviousScheme
 import forms.previousRegistrations.PreviousIossNumberFormProvider
@@ -48,7 +48,7 @@ class PreviousIossNumberController @Inject()(
                                               coreRegistrationValidationService: CoreRegistrationValidationService,
                                               clock: Clock,
                                               view: PreviousIossNumberView
-                                            )(implicit ec: ExecutionContext) extends FrontendBaseController with I18nSupport with Logging with GetCountry {
+                                            )(implicit ec: ExecutionContext) extends FrontendBaseController with I18nSupport with Logging with GetCountry with SetActiveTraderResult {
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
@@ -94,11 +94,11 @@ class PreviousIossNumberController @Inject()(
                     intermediaryNumber = previousSchemeNumbers.previousIntermediaryNumber,
                     countryCode = country.code
                   ).flatMap {
-                    case Some(activeMatch) if isNotAmendingActiveRegistration && activeMatch.isActiveTrader =>
-                      Future.successful(
-                        Redirect(controllers.previousRegistrations.routes.SchemeStillActiveController.onPageLoad(
-                          EmptyWaypoints,
-                          activeMatch.memberState))
+                    case Some(activeMatch) if isNotAmendingActiveRegistration && activeMatch.isActiveTrader(clock) =>
+                      setActiveTraderResultAndRedirect(
+                        activeMatch = activeMatch,
+                        sessionRepository = cc.sessionRepository,
+                        redirect = controllers.previousRegistrations.routes.SchemeStillActiveController.onPageLoad(EmptyWaypoints, activeMatch.memberState)
                       )
 
                     case Some(activeMatch) if isNotAmendingActiveRegistration && activeMatch.isQuarantinedTrader(clock) =>

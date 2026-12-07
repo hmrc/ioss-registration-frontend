@@ -16,7 +16,7 @@
 
 package controllers.euDetails
 
-import controllers.GetCountry
+import controllers.{GetCountry, SetActiveTraderResult}
 import controllers.actions.{AmendingActiveRegistration, AuthenticatedControllerComponents}
 import forms.euDetails.EuTaxReferenceFormProvider
 import models.Index
@@ -42,7 +42,7 @@ class EuTaxReferenceController @Inject()(
                                           view: EuTaxReferenceView,
                                           coreRegistrationValidationService: CoreRegistrationValidationService,
                                           clock: Clock
-                                        )(implicit ec: ExecutionContext) extends FrontendBaseController with I18nSupport with GetCountry {
+                                        )(implicit ec: ExecutionContext) extends FrontendBaseController with I18nSupport with GetCountry with SetActiveTraderResult {
 
   protected val controllerComponents: MessagesControllerComponents = cc
 
@@ -81,8 +81,12 @@ class EuTaxReferenceController @Inject()(
 
               coreRegistrationValidationService.searchEuTaxId(euTaxReference, country.code).flatMap {
 
-                case Some(activeMatch) if activeMatch.isActiveTrader && isNotAmendingRegistration =>
-                  Future.successful(Redirect(controllers.euDetails.routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(waypoints, country.code)))
+                case Some(activeMatch) if activeMatch.isActiveTrader(clock) && isNotAmendingRegistration =>
+                  setActiveTraderResultAndRedirect(
+                    activeMatch = activeMatch,
+                    sessionRepository = cc.sessionRepository,
+                    redirect = controllers.euDetails.routes.FixedEstablishmentVRNAlreadyRegisteredController.onPageLoad(waypoints, country.code)
+                  )
 
                 case Some(activeMatch) if activeMatch.isQuarantinedTrader(clock) && isNotAmendingRegistration =>
                   Future.successful(Redirect(controllers.euDetails.routes.ExcludedVRNController.onPageLoad()))

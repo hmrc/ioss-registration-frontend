@@ -16,11 +16,13 @@
 
 package controllers.actions
 
+import controllers.SetActiveTraderResult
 import logging.Logging
 import models.core.Match
 import models.requests.AuthenticatedDataRequest
 import play.api.mvc.Results.Redirect
 import play.api.mvc.{ActionFilter, Result}
+import repositories.AuthenticatedUserAnswersRepository
 import services.core.CoreRegistrationValidationService
 import uk.gov.hmrc.http.HeaderCarrier
 import uk.gov.hmrc.play.http.HeaderCarrierConverter
@@ -32,39 +34,45 @@ import scala.concurrent.{ExecutionContext, Future}
 class CheckOtherCountryRegistrationFilterImpl @Inject()(
                                                          registrationModificationMode: RegistrationModificationMode,
                                                          service: CoreRegistrationValidationService,
-                                                         clock: Clock
+                                                         clock: Clock,
+                                                         sessionRepository: AuthenticatedUserAnswersRepository
                                                        )(implicit val executionContext: ExecutionContext)
-  extends ActionFilter[AuthenticatedDataRequest] with Logging {
+  extends ActionFilter[AuthenticatedDataRequest] with Logging with SetActiveTraderResult {
 
   override protected def filter[A](request: AuthenticatedDataRequest[A]): Future[Option[Result]] = {
 
     implicit val hc: HeaderCarrier = HeaderCarrierConverter.fromRequestAndSession(request, request.session)
 
-    service.searchUkVrn(request.vrn)(hc, request).map {
+    service.searchUkVrn(request.vrn)(hc, request).flatMap {
       case _ if registrationModificationMode == AmendingActiveRegistration =>
-        None
-      case Some(activeMatch)
-        if activeMatch.isActiveTrader =>
-        Some(Redirect(controllers.filters.routes.AlreadyRegisteredOtherCountryController.onPageLoad(activeMatch.memberState)))
+        Future.successful(None)
+        
+      case Some(activeMatch) if activeMatch.isActiveTrader(clock) =>
+        setActiveTraderResultAndRedirect(
+          activeMatch = activeMatch,
+          sessionRepository = sessionRepository,
+          redirect = controllers.filters.routes.AlreadyRegisteredOtherCountryController.onPageLoad(activeMatch.memberState)
+        )(request, executionContext).map(Some(_))
 
       case Some(activeMatch) if activeMatch.isQuarantinedTrader(clock) =>
-        Some(Redirect(
+        Future.successful(Some(Redirect(
           controllers.filters.routes.OtherCountryExcludedAndQuarantinedController.onPageLoad(
             activeMatch.memberState,
             activeMatch.getEffectiveDate)
-        ))
+        )))
 
       case _ =>
-        None
+        Future.successful(None)
     }
   }
 }
 
 class CheckOtherCountryRegistrationFilter @Inject()(
                                                      service: CoreRegistrationValidationService,
-                                                     clock: Clock
+                                                     clock: Clock,
+                                                     sessionRepository: AuthenticatedUserAnswersRepository
                                                    )(implicit val executionContext: ExecutionContext) {
   def apply(registrationModificationMode: RegistrationModificationMode): CheckOtherCountryRegistrationFilterImpl = {
-    new CheckOtherCountryRegistrationFilterImpl(registrationModificationMode, service, clock)
+    new CheckOtherCountryRegistrationFilterImpl(registrationModificationMode, service, clock, sessionRepository)
   }
 }
